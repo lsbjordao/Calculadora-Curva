@@ -29,6 +29,7 @@ import {
   setLessonCheckpointProgress
 } from './lessons.js';
 import { addGeometryDefinitions, conicSuggestion, extractGeometryParams, parseGeometryInput, xAxisAngleAnchor, xAxisAngleLines } from './geometry.js';
+import {focalConicForEquation,traceConicFocal,conicFocalRelations} from './conic-focal.js';
 import { choosePointSourceIndex, constructionExpression, formatPointCommand, nextPointLabel, normalizePoint, updatePoint, usedGeometryNames } from './geometry-builder.js';
 import { describeCanvas, formatMathVisual } from './accessibility.js';
 import { splitInfoLines, infoLabelValue } from './info-format.js';
@@ -150,7 +151,7 @@ function makeEq(text){
   const ci=nextId-1;
   const eq={id:nextId++, ci, text:text||"", visible:true, fn:null, error:false,
             showD:false, showI:false, showR:false, showL:false, showA:false,
-            showGeoLabels:true,
+            showGeoLabels:true, showConicFocal:false,
             name:'', collapsed:false, showResultTable:true,
             colorOverride:null, style:'solid', lw:2, params:{}, paramNames:[], analysisCache:null, intCache:null,
             kind:'function', ineqOp:null, domain:null, xFn:null, yFn:null, rFn:null,
@@ -169,6 +170,7 @@ function serializeEq(eq){
     name:eq.name,
     collapsed:eq.collapsed,
     showD:eq.showD,
+    showConicFocal:!!eq.showConicFocal,
     showI:eq.showI,
     showR:eq.showR,
     showL:eq.showL,
@@ -829,7 +831,13 @@ function eqDeriv2Fn(eq){
   return eq.deriv2 ? eq.deriv2.fn : x=>secondDeriv(eq.fn,x);
 }
 
+function focalModel(eq){
+  if(eq.focalConic===undefined)eq.focalConic=focalConicForEquation(eq,{symbols:algebraSymbols.resolve});
+  return eq.focalConic;
+}
+
 function recompileEq(eq, geometryRegistry=null){
+  eq.focalConic=undefined;
   eq.analysisCache=null;
   eq.intCache=null;
   eq.algebraResult=null; eq.algebraInput=null; eq.errorMessage=null; eq.systemScene=null; eq.systemScene3d=null; eq.transformScene3d=null;
@@ -1238,6 +1246,7 @@ function curveSummaryBadges(eq){
   if(eq.showR) badges.push('\u03a3');
   if(eq.showL) badges.push('lim');
   if(eq.showA) badges.push('análise');
+  if(eq.showConicFocal&&focalModel(eq)) badges.push('propriedade focal');
   if(eq.kind==='geometry'&&eq.showGeoTriangleClass&&eq.geometry?.triangleClass) badges.push('tipo');
   if(eq.kind==='geometry'&&eq.showGeoAngles!==false&&eq.geometry?.angles?.length) badges.push('âng');
   if(eq.kind==='geometry'&&eq.showGeoSideLengths) badges.push('lados');
@@ -1904,6 +1913,12 @@ function renderRows(){
       else if(eq.kind==='fitcompare' && eq.showResultTable) renderCompareGrid(eq, info);
       else if(eq.kind==='points' && eq.pointLabel==='resid' && eq.showResultTable) renderResidualGrid(eq, info);
       else renderInformationLines(mathInfo(eq));
+      if(eq.showConicFocal){
+        for(const text of conicFocalRelations(focalModel(eq))){
+          const line=document.createElement('div');
+          line.className='row-info-line focal-relation';line.textContent=text;info.appendChild(line);
+        }
+      }
       const notice=viewNotice(eq,view3d.mode);
       if(notice){
         const note=document.createElement('div');
@@ -1915,7 +1930,7 @@ function renderRows(){
       refreshTransform();
       refreshTransform3d();
     };
-    resultRefreshers.set(eq.id,()=>{row.dataset.err=eq.error?'1':'0';row.dataset.kind=eq.kind;refreshMathInfo();renderCurveSummary(summary,eq);if(matrixWalkthrough?.currentEquation()===eq)matrixWalkthrough.refresh();});
+    resultRefreshers.set(eq.id,()=>{row.dataset.err=eq.error?'1':'0';row.dataset.kind=eq.kind;refreshFocalControl();refreshMathInfo();renderCurveSummary(summary,eq);if(matrixWalkthrough?.currentEquation()===eq)matrixWalkthrough.refresh();});
     const refreshOps=()=>opControls.render(eq, opTools, ()=>{
       refreshMathInfo();
       renderCurveSummary(summary,eq);
@@ -2286,6 +2301,29 @@ function renderRows(){
         controls.append(clipBtn);
       }
     };
+    const focalBtn=document.createElement('button');
+    focalBtn.type='button';focalBtn.className='calc';
+    focalBtn.textContent='propriedade focal';
+    focalBtn.dataset.calcField='showConicFocal';
+    focalBtn.title='Mover o mouse pelo gráfico para percorrer a cônica e medir as distâncias aos focos e às diretrizes';
+    const syncFocalButton=()=>{
+      focalBtn.dataset.on=eq.showConicFocal?'1':'0';
+      focalBtn.setAttribute('aria-pressed',String(!!eq.showConicFocal));
+    };
+    // Selecting an implicit row reveals contextual actions above this button.
+    // Defer selection until click so that layout cannot move the hit target
+    // between pointerdown and pointerup.
+    focalBtn.addEventListener('pointerdown',event=>event.stopPropagation());
+    focalBtn.addEventListener('focusin',event=>event.stopPropagation());
+    focalBtn.onclick=()=>{
+      selectEquation(eq);
+      eq.showConicFocal=!eq.showConicFocal;syncFocalButton();
+      refreshMathInfo();renderCurveSummary(summary,eq);draw();scheduleSave();
+    };
+    const refreshFocalControl=()=>{
+      if(focalModel(eq)){syncFocalButton();controls.append(focalBtn);}
+      else focalBtn.remove();
+    };
     refreshControls=()=>{
       controls.innerHTML='';
       if(eq.kind==='result'){
@@ -2306,9 +2344,10 @@ function renderRows(){
           statsPopBtn.dataset.on=eq.statsPop?'1':'0';
           controls.append(statsPopBtn);
         }
-      } else {
+      } else if(eq.kind==='function'||eq.kind==='inequality'){
         controls.append(dBtn,d2Btn,iBtn,rBtn,lBtn,aBtn);
       }
+      refreshFocalControl();
     };
     refreshControls();
     refreshMathInfo();
@@ -2851,6 +2890,7 @@ function applyEquationOptions(eq, options={}){
   eq.visible=options.visible!==false;
   if(options.showResultTable!==undefined) eq.showResultTable=!!options.showResultTable;
   eq.showD=!!options.showD;
+  eq.showConicFocal=!!options.showConicFocal;
   eq.showI=!!options.showI;
   eq.showR=!!options.showR;
   eq.showL=!!options.showL;
@@ -5851,6 +5891,70 @@ function drawLimitPoint(eq){
   drawLimitMarker(eq, eq.lx, limitAt(eq.fn, eq.lx));
 }
 
+// All endpoints come from the exact canonical curve; the pointer itself
+// does not have to touch the contour (including horizontal/rotated conics).
+function drawConicFocal(eq){
+  const m=focalModel(eq),t=traceConicFocal(m,{x:px2wx(mouse.px),y:py2wy(mouse.py)});
+  if(!t)return '';
+  const p=t.point,color=eqColor(eq);
+  const tones=theme==='dark'?['#46d6aa','#c8a0ff']:['#087b56','#7944b5'];
+  const segment=(to,label,tone,dashed=false,side=1)=>{
+    ctx.save();ctx.strokeStyle=tone;ctx.lineWidth=2;
+    ctx.setLineDash(dashed?[6,4]:[]);ctx.beginPath();
+    ctx.moveTo(w2px(p.x),w2py(p.y));ctx.lineTo(w2px(to.x),w2py(to.y));ctx.stroke();ctx.restore();
+    const offset=segmentNormalOffset(w2px(p.x),w2py(p.y),w2px(to.x),w2py(to.y),14*side);
+    drawWorldLabel(label,(p.x+to.x)/2,(p.y+to.y)/2,tone,{offsetPx:offset,center:true});
+  };
+  const mark=(q,label,tone,offset=[8,-20])=>{
+    marker(w2px(q.x),w2py(q.y),tone,'ext');
+    drawWorldLabel(label,q.x,q.y,tone,{offsetPx:offset});
+  };
+  m.directrices.forEach((line,i)=>{
+    const tone=tones[i];
+    drawGeometryLine({...line,style:'dashed'},tone,{});
+    const d=t.feet[i];
+    drawWorldLabel(m.directrices.length===1?'diretriz':'diretriz '+(i+1),
+      d.x+m.normal.x*50/view.scale,d.y+m.normal.y*50/view.scale,tone,{offsetPx:[0,12]});
+    segment(d,(m.directrices.length===1?'PD':'PD'+(i+1))+' = '+fmt(t.directrixDistances[i]),tone,true,-1);
+    mark(d,m.directrices.length===1?'D':'D'+(i+1),tone,[8,8]);
+    // Small square makes the perpendicular distance explicit.
+    const size=8/view.scale,sign=(p.x-d.x)*m.axis.x+(p.y-d.y)*m.axis.y>=0?1:-1;
+    const a={x:d.x+m.axis.x*size*sign,y:d.y+m.axis.y*size*sign};
+    const b={x:a.x+m.normal.x*size,y:a.y+m.normal.y*size};
+    const c={x:d.x+m.normal.x*size,y:d.y+m.normal.y*size};
+    ctx.save();ctx.strokeStyle=tone;ctx.lineWidth=1;ctx.beginPath();
+    ctx.moveTo(w2px(a.x),w2py(a.y));ctx.lineTo(w2px(b.x),w2py(b.y));ctx.lineTo(w2px(c.x),w2py(c.y));ctx.stroke();ctx.restore();
+  });
+  m.foci.forEach((focus,i)=>{
+    const label=m.foci.length===1?'F':'F'+(i+1);
+    segment(focus,'P'+label+' = '+fmt(t.focalDistances[i]),tones[i]);
+    mark(focus,label,tones[i],[8,8]);
+  });
+  if(m.type==='circle'){
+    segment(m.origin,'PC = r = '+fmt(m.major),tones[0]);mark(m.origin,'C',tones[0]);
+  }
+  if(m.type==='parabola')mark(m.origin,'V',color,[8,8]);
+  mark(p,'P',color);
+  const metric=(name,label,value)=>'<span data-focal-metric="'+name+'" data-value="'+value+'">'+label+' = '+fmt(value)+'</span>';
+  const rows=[];
+  if(m.type==='circle')rows.push(metric('radius','PC = r',t.radius),'e = 0 · sem diretriz finita');
+  else{
+    t.focalDistances.forEach((d,i)=>{
+      const suffix=m.foci.length===1?'':String(i+1);
+      rows.push(metric('PF'+suffix,'PF'+suffix,d)+' · '+metric('PD'+suffix,'PD'+suffix,t.directrixDistances[i]));
+    });
+    if(m.type==='parabola')rows.push('PF = PD · e = 1');
+    else{
+      const [f1,f2]=t.focalDistances;
+      rows.push(m.type==='ellipse'?metric('sum','PF₁ + PF₂',f1+f2):metric('difference','|PF₁ − PF₂|',Math.abs(f1-f2)));
+      rows.push('2a = '+fmt(2*m.major)+' · e = '+fmt(m.eccentricity));
+      rows.push(metric('ratio1','PF₁/PD₁',f1/t.directrixDistances[0])+' · '+metric('ratio2','PF₂/PD₂',f2/t.directrixDistances[1]));
+    }
+  }
+  const name={circle:'Circunferência',ellipse:'Elipse',parabola:'Parábola',hyperbola:'Hipérbole'}[m.type];
+  return '<div class="conic-focal-readout"><strong style="color:'+color+'">'+name+' · propriedade focal</strong><div>P = ('+fmt(p.x)+', '+fmt(p.y)+')</div>'+rows.map(row=>'<div>'+row+'</div>').join('')+'</div>';
+}
+
 function drawTrace(){
   if(!mouse.inside){ readout.style.display='none'; return; }
   const wx=px2wx(mouse.px);
@@ -5891,6 +5995,9 @@ function drawTrace(){
       const value=lim.exists ? fmtLimitNumber(lim.value) : 'esq '+(lim.left?.exists?fmtLimitNumber(lim.left.value):'—')+', dir '+(lim.right?.exists?fmtLimitNumber(lim.right.value):'—');
       html+='<div class="fx"><span class="dot" style="background:'+eqColor(eq)+';opacity:.75"></span>lim = '+value+'</div>';
     }
+  });
+  equations.forEach(eq=>{
+    if(eq.visible&&eq.showConicFocal&&!eq.error)html+=drawConicFocal(eq);
   });
   readout.innerHTML=html;
   readout.style.display='block';

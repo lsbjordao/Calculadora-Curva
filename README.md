@@ -8,6 +8,8 @@ Abra [a Curva](https://lsbjordao.github.io/Calculadora-Curva/) ou sirva este dir
 
 **Guia de todas as funcionalidades novas:** [Inspetor matemático, derivadas parciais, superfícies implícitas e campos vetoriais](docs/GUIA-NOVIDADES.md), com comandos de exemplo, operações passo a passo e resultados esperados.
 
+**Propriedade focal das cônicas:** na linha de uma função quadrática (como `y = x^2/4`), relação implícita ou comando `conica:`, ative **propriedade focal**. Mova o mouse em qualquer parte do gráfico: P percorre a curva e mostra as distâncias aos focos e as perpendiculares às diretrizes. Parábola: `PF = PD`; elipse: `PF₁ + PF₂ = 2a`; hipérbole: `|PF₁ − PF₂| = 2a`; circunferência: `PC = r`. Elipse e hipérbole também mostram `PFᵢ/PDᵢ = e`. Funciona com translações e rotações; a opção é salva com a cena.
+
 ## Comandos pela URL (GET)
 
 Passe um parâmetro **`cmd` por comando** na query string para abrir a Curva com

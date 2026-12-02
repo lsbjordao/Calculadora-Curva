@@ -2136,3 +2136,10 @@
 @media(prefers-reduced-motion:reduce){
   .matrix-walkthrough *{transition:none!important;animation:none!important}
 }
+
+  #readout:has(.conic-focal-readout){max-width:min(370px,calc(100% - 44px));max-height:calc(100% - 100px);overflow:hidden}
+  .conic-focal-readout{margin-top:8px;padding-top:7px;border-top:1px solid var(--panel-edge);line-height:1.55}
+  .focal-relation{margin-top:5px}
+
+  .row[data-kind="implicit"] .row-tools:has([data-calc-field="showConicFocal"]){display:grid}
+  .row-tools [data-calc-field="showConicFocal"]{grid-column:1 / -1;justify-self:start;padding:0 10px}

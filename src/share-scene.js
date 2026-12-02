@@ -5,7 +5,7 @@ import {validateProjectState} from './project-file.js';
 // We don't share local annotations, UI history or personal lesson progress.
 const MAX_LINK_BYTES=12000;
 const allowed=new Set(['text','name','params','visible','style','color','lw','showA','showD','showL','showI',
-  'showD2','showGeoLabels','showGeoGuides','showAlgebraTransform','showAlgebraTransform3d','showAlgebraSystem','clipSide','surfaceDirection','surfacePoint']);
+  'showD2','showConicFocal','showGeoLabels','showGeoGuides','showAlgebraTransform','showAlgebraTransform3d','showAlgebraSystem','clipSide','surfaceDirection','surfacePoint']);
 const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 function compactEquation(eq){
   const out={};
